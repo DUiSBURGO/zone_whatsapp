@@ -1,0 +1,13 @@
+{
+  "domain": "zone_whatsapp",
+  "name": "Zone WhatsApp",
+  "codeowners": [
+    "@DUiSBURGO"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/DUiSBURGO/Zone-WhatsApp-Benachrichtigung",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/DUiSBURGO/Zone-WhatsApp-Benachrichtigung/issues",
+  "version": "1.0.2"
+}
