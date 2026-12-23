@@ -36,14 +36,16 @@
         }
       },
       "weiter": {
-        "title": "Noch eine Zone?"
+        "title": "Noch eine Zone?",
+        "description": "🏖️ Urlaubsmodus: Der Schalter beim Gerät „Zone WhatsApp“ pausiert alle automatischen Nachrichten. An = nichts wird gesendet, Aus = normaler Betrieb. Die Test-Buttons senden trotzdem."
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "⚙️ Zone WhatsApp"
+        "title": "⚙️ Zone WhatsApp",
+        "description": "🏖️ Urlaubsmodus: Der Schalter beim Gerät „Zone WhatsApp“ pausiert alle automatischen Nachrichten. An = nichts wird gesendet, Aus = normaler Betrieb. Die Test-Buttons senden trotzdem."
       },
       "person": {
         "title": "👤 Person",
