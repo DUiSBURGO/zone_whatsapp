@@ -1,6 +1,8 @@
+from homeassistant.components import frontend
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
+from .panel import async_setup_panel
 from .runtime import Runtime
 
 PLATFORMS = ["switch", "sensor", "button"]
@@ -22,6 +24,7 @@ async def async_setup_entry(hass, entry):
             registry.async_remove(eintrag.entity_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_setup_panel(hass, entry)
     entry.async_on_unload(async_track_state_change_event(
         hass, [runtime.data["person"]], runtime.person_geaendert))
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
@@ -34,3 +37,8 @@ async def async_reload_entry(hass, entry):
 
 async def async_unload_entry(hass, entry):
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass, entry):
+    if "zone-whatsapp" in hass.data.get("frontend_panels", {}):
+        frontend.async_remove_panel(hass, "zone-whatsapp")

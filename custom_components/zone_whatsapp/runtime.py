@@ -23,17 +23,23 @@ class Runtime:
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.letzte = {}
         self.aus = set()  # abgeschaltete Schalter
-        self.gesendet = set()  # je Zone nur einmal, bis man wieder zuhause war
+        self.gesendet = {}  # Zone -> Zeitpunkt, gesperrt bis zur Heimkehr
         self.tasks = {}
 
     async def laden(self):
         gespeichert = await self.store.async_load() or {}
         self.letzte = gespeichert.get("letzte", {})
         self.aus = set(gespeichert.get("aus", []))
+        self.gesendet = gespeichert.get("gesperrt", {})
 
     async def speichern(self):
-        await self.store.async_save({"letzte": self.letzte, "aus": list(self.aus)})
+        await self.store.async_save({"letzte": self.letzte, "aus": list(self.aus),
+                                     "gesperrt": self.gesendet})
         async_dispatcher_send(self.hass, self.signal)
+
+    async def freigeben(self, zone_id):
+        self.gesendet.pop(zone_id, None)
+        await self.speichern()
 
     async def schalten(self, key, an):
         if an:
@@ -142,7 +148,7 @@ class Runtime:
         await asyncio.sleep(float(z.get("verzoegerung") or 0) * 60)
         if self.data.get("rueckfrage") and not await self.rueckfrage(z):
             return
-        self.gesendet.add(z["id"])
+        self.gesendet[z["id"]] = dt_util.utcnow().isoformat()
         await self.senden(z)
 
     @callback
@@ -155,7 +161,9 @@ class Runtime:
         if old.state in unklar or new.state in unklar:
             return
         if new.state == self.state_name(self.data.get("zuhause_zone") or "zone.home"):
-            self.gesendet.clear()
+            if self.gesendet:
+                self.gesendet.clear()
+                self.hass.async_create_task(self.speichern())
         for z in self.zonen:
             name = self.state_name(z["zone"])
             verlassen = z.get("ereignis") == "verlassen"
