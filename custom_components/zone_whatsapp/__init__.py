@@ -12,7 +12,7 @@ async def async_setup_entry(hass, entry):
     entry.runtime_data = runtime
 
     # Schalter, Sensoren und Buttons gelöschter Zonen entfernen
-    gueltig = {f"{entry.entry_id}_alle"} | {
+    gueltig = {f"{entry.entry_id}_urlaub"} | {
         f"{entry.entry_id}_{z['id']}_{art}"
         for z in runtime.zonen for art in ("schalter", "letzte", "test")
     }

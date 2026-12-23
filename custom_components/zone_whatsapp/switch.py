@@ -6,7 +6,7 @@ from .entity import ZoneEntity
 
 async def async_setup_entry(hass, entry, async_add_entities):
     runtime = entry.runtime_data
-    schalter = [Schalter(runtime, "alle", "alle", "Aktiv")]
+    schalter = [Urlaubsmodus(runtime, "urlaub", "alle", "Urlaubsmodus")]
     schalter += [
         Schalter(runtime, f"{z['id']}_schalter", z["id"],
                  f"{zonen_name(hass, z)} aktiv")
@@ -29,3 +29,19 @@ class Schalter(ZoneEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs):
         await self.runtime.schalten(self.schluessel, False)
+
+
+class Urlaubsmodus(Schalter):
+    """Umgekehrt zu den Zonenschaltern: an = es wird nichts gesendet."""
+
+    _attr_icon = "mdi:beach"
+
+    @property
+    def is_on(self):
+        return self.schluessel in self.runtime.aus
+
+    async def async_turn_on(self, **kwargs):
+        await self.runtime.schalten(self.schluessel, False)
+
+    async def async_turn_off(self, **kwargs):
+        await self.runtime.schalten(self.schluessel, True)
