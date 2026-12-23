@@ -71,7 +71,7 @@ class ZoneWhatsAppPanel extends HTMLElement {
   meldung() {
     const d = this.s.data;
     return `<div class="card"><label>Vor dem Senden nachfragen</label><input type="checkbox" data-k="rueckfrage" ${d.rueckfrage ? "checked" : ""}><label>Dein Handy</label>${this.sel("rueckfrage_dienst", this.s.dienste.map(x => [x,x]), d.rueckfrage_dienst, true)}<label>Wartezeit (Minuten)</label>${this.inp("rueckfrage_timeout", d.rueckfrage_timeout || 5, "number")}<label>Fahrzeit-Sensor</label>${this.sel("fahrzeit_sensor", this.ents("sensor").filter(([i]) => this._h.states[i].attributes.device_class === "duration"), d.fahrzeit_sensor, true)}
-    <label>In der Seitenleiste anzeigen</label><input type="checkbox" data-k="seitenleiste" ${d.seitenleiste === false ? "" : "checked"}><br><small>Wieder einblenden: Integration → Zahnrad → Benachrichtigung.</small><button class="main" data-save>Speichern</button></div>`;
+    <label>Mitteilung nach dem Senden</label>${this.sel("bestaetigung", [["aus","Keine"],["ha","In Home Assistant"],["push","Push aufs Handy"],["beides","Beides"]], d.bestaetigung || "aus")}<small>Für Push oben „Dein Handy“ auswählen.</small><label>In der Seitenleiste anzeigen</label><input type="checkbox" data-k="seitenleiste" ${d.seitenleiste === false ? "" : "checked"}><br><small>Wieder einblenden: Integration → Zahnrad → Benachrichtigung.</small><button class="main" data-save>Speichern</button></div>`;
   }
   render(msg = "") {
     const r = this.shadowRoot;
