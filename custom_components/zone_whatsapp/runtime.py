@@ -104,10 +104,14 @@ class Runtime:
             nachricht = nachricht.replace("{" + key + "}", wert)
         return nachricht
 
-    async def senden(self, z):
+    async def senden(self, z, test=False):
         nachricht = self.text(z)
+        ziele = z.get("empfaenger") or [self.data["empfaenger_nummer"]]
+        if test:  # Tests gehen nur an die eigene Nummer
+            nachricht = f"[Test] {nachricht}"
+            ziele = [self.data["eigene_nummer"]]
         ergebnis = "gesendet"
-        for ziel in z.get("empfaenger") or [self.data["empfaenger_nummer"]]:
+        for ziel in ziele:
             try:
                 await self.hass.services.async_call(
                     "whatsapp", "send_message",
@@ -118,6 +122,8 @@ class Runtime:
             except Exception as err:  # Fehler im Sensor anzeigen
                 _LOGGER.error("Senden an %s fehlgeschlagen: %s", ziel, err)
                 ergebnis = f"Fehler: {err}"
+        if test:  # zählt nicht als "zuletzt gesendet"
+            return ergebnis
         self.letzte[z["id"]] = {
             "zeit": dt_util.utcnow().isoformat(),
             "ergebnis": ergebnis,

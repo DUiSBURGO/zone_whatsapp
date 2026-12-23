@@ -24,7 +24,7 @@ async def async_setup_panel(hass, entry):
     if zeigen and not da:
         await panel_custom.async_register_panel(
             hass, frontend_url_path=URL, webcomponent_name="zone-whatsapp-panel",
-            module_url=f"{STATIC}/panel.js?v=3.2.0", sidebar_title="Zone WhatsApp",
+            module_url=f"{STATIC}/panel.js?v=3.3.0", sidebar_title="Zone WhatsApp",
             sidebar_icon="mdi:map-marker-radius", require_admin=True)
     elif not zeigen and da:
         frontend.async_remove_panel(hass, URL)
@@ -86,8 +86,9 @@ async def ws_action(hass, connection, msg):
     r = entry.runtime_data
     if msg["action"] == "test":
         zone = next((z for z in r.zonen if z["id"] == msg["key"]), None)
-        if zone is None or (ergebnis := await r.senden(zone)) != "gesendet":
-            connection.send_error(msg["id"], "fehler", "Senden fehlgeschlagen")
+        ergebnis = await r.senden(zone, test=True) if zone else "Zone nicht gefunden"
+        if ergebnis != "gesendet":
+            connection.send_error(msg["id"], "fehler", ergebnis)
             return
     elif msg["action"] == "fehler":
         await r.fehler_loeschen()

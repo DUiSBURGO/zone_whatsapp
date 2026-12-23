@@ -17,6 +17,6 @@ class TestButton(ZoneEntity, ButtonEntity):
         self.zone = zone
 
     async def async_press(self):
-        ergebnis = await self.runtime.senden(self.zone)
+        ergebnis = await self.runtime.senden(self.zone, test=True)
         if ergebnis != "gesendet":
             raise HomeAssistantError(ergebnis)
