@@ -33,10 +33,17 @@ class ZoneWhatsAppPanel extends HTMLElement {
   }
   start() {
     const {data, letzte, aus, gesperrt} = this.s, l = Object.values(letzte), ok = l.filter(x => x.ergebnis === "gesendet").length;
-    return `<div class="card"><div class="stats"><div><b>${data.zonen.length}</b>Zonen</div><div><b>${ok}</b>Zuletzt ok</div><div><b>${l.length - ok}</b>Fehler</div></div></div>
+    return `<div class="card"><div class="stats"><div><b>${data.zonen.length}</b>Zonen</div><div><b>${ok}</b>Zuletzt ok</div><div data-fehler><b>${l.length - ok}</b>Fehler ›</div></div></div>
+    ${this.zeigeFehler ? this.fehler() : ""}
     <div class="card row"><div>🏖️ <b>Urlaubsmodus</b><br><small>An = es wird nichts automatisch gesendet.</small></div><input type="checkbox" data-sw="alle" ${aus.includes("alle") ? "checked" : ""}></div>
     ${data.zonen.map(z => { const x = letzte[z.id]; return `<div class="card"><div class="row"><div><b>${e(z.name || this.name(z.zone))}</b><br><small>${z.ereignis === "verlassen" ? "Beim Verlassen" : "Bei Ankunft"} · ${+z.verzoegerung || 0} min</small></div><input type="checkbox" data-sw="${e(z.id)}" ${aus.includes(z.id) ? "" : "checked"}></div>
       <p><small>${x ? `${x.ergebnis === "gesendet" ? "✅" : "⚠️"} ${new Date(x.zeit).toLocaleString("de-DE")}` : "Noch nichts gesendet"}</small></p><p>${this.status(z.id, aus, gesperrt)}</p><button data-test="${e(z.id)}">Test senden</button> ${gesperrt[z.id] ? `<button data-frei="${e(z.id)}">Wieder freigeben</button>` : ""}</div>`; }).join("")}`;
+  }
+  fehler() {
+    const {data, letzte} = this.s;
+    const liste = Object.entries(letzte).filter(([, x]) => x.ergebnis !== "gesendet");
+    if (!liste.length) return `<div class="card">✅ Keine Fehler</div>`;
+    return `<div class="card">${liste.map(([id, x]) => { const z = data.zonen.find(z => z.id === id); return `<p><b>${e(z ? z.name || this.name(z.zone) : "Gelöschte Zone")}</b><br><small>${new Date(x.zeit).toLocaleString("de-DE")}</small><br>${e(x.ergebnis)}</p>`; }).join("")}<button class="del" data-reset>Fehler zurücksetzen</button></div>`;
   }
   status(id, aus, gesperrt) {
     if (aus.includes("alle")) return "🏖️ Pausiert (Urlaubsmodus)";
@@ -77,6 +84,8 @@ class ZoneWhatsAppPanel extends HTMLElement {
     on("[data-del]", "click", el => { if (!el.dataset.sicher) { el.dataset.sicher = 1; el.textContent = "Wirklich löschen?"; return; } const zs = [...this.s.data.zonen]; zs.splice(this.edit, 1); this.save({...this.s.data, zonen: zs}); });
     on("[data-save]", "click", () => this.collect());
     on("[data-sw]", "change", el => { const urlaub = el.dataset.sw === "alle"; this.action(el.dataset.sw, el.checked !== urlaub ? "an" : "aus"); });
+    on("[data-fehler]", "click", () => { this.zeigeFehler = !this.zeigeFehler; this.render(); });
+    on("[data-reset]", "click", () => { this.zeigeFehler = false; this.action("alle", "fehler", "Fehler zurückgesetzt ✅"); });
     on("[data-frei]", "click", el => this.action(el.dataset.frei, "frei", "Zone wieder freigegeben ✅"));
     on("[data-test]", "click", el => { el.disabled = true; this.action(el.dataset.test, "test", "Test gesendet ✅"); });
   }
