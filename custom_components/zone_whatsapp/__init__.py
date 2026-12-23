@@ -16,7 +16,7 @@ async def async_setup_entry(hass, entry):
     # Schalter, Sensoren und Buttons gelöschter Zonen entfernen
     gueltig = {f"{entry.entry_id}_urlaub"} | {
         f"{entry.entry_id}_{z['id']}_{art}"
-        for z in runtime.zonen for art in ("schalter", "letzte", "test")
+        for z in runtime.zonen for art in ("schalter", "letzte", "test", "status")
     }
     registry = er.async_get(hass)
     for eintrag in er.async_entries_for_config_entry(registry, entry.entry_id):

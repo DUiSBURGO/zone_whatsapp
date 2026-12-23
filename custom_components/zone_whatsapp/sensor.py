@@ -8,7 +8,8 @@ from .entity import ZoneEntity
 async def async_setup_entry(hass, entry, async_add_entities):
     runtime = entry.runtime_data
     async_add_entities(
-        LetzteNachricht(runtime, z, zonen_name(hass, z)) for z in runtime.zonen)
+        cls(runtime, z, zonen_name(hass, z))
+        for z in runtime.zonen for cls in (LetzteNachricht, ZonenStatus))
 
 
 class LetzteNachricht(ZoneEntity, SensorEntity):
@@ -27,3 +28,17 @@ class LetzteNachricht(ZoneEntity, SensorEntity):
     def extra_state_attributes(self):
         letzte = self.runtime.letzte.get(self.zone_id) or {}
         return {k: letzte[k] for k in ("ergebnis", "nachricht") if k in letzte}
+
+
+class ZonenStatus(ZoneEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["Bereit", "Gesperrt", "Ausgeschaltet", "Urlaubsmodus"]
+    _attr_icon = "mdi:traffic-light"
+
+    def __init__(self, runtime, zone, name):
+        super().__init__(runtime, f"{zone['id']}_status", f"{name} Status")
+        self.zone_id = zone["id"]
+
+    @property
+    def native_value(self):
+        return self.runtime.status(self.zone_id)

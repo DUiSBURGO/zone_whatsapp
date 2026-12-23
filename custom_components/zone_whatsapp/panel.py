@@ -24,7 +24,7 @@ async def async_setup_panel(hass, entry):
     if zeigen and not da:
         await panel_custom.async_register_panel(
             hass, frontend_url_path=URL, webcomponent_name="zone-whatsapp-panel",
-            module_url=f"{STATIC}/panel.js?v=3.1.0", sidebar_title="Zone WhatsApp",
+            module_url=f"{STATIC}/panel.js?v=3.2.0", sidebar_title="Zone WhatsApp",
             sidebar_icon="mdi:map-marker-radius", require_admin=True)
     elif not zeigen and da:
         frontend.async_remove_panel(hass, URL)
@@ -76,7 +76,7 @@ async def ws_save(hass, connection, msg):
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/action",
                                   vol.Required("key"): str,
-                                  vol.Required("action"): vol.In(["test", "an", "aus", "frei"])})
+                                  vol.Required("action"): vol.In(["test", "an", "aus", "frei", "fehler"])})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_action(hass, connection, msg):
@@ -89,6 +89,8 @@ async def ws_action(hass, connection, msg):
         if zone is None or (ergebnis := await r.senden(zone)) != "gesendet":
             connection.send_error(msg["id"], "fehler", "Senden fehlgeschlagen")
             return
+    elif msg["action"] == "fehler":
+        await r.fehler_loeschen()
     elif msg["action"] == "frei":
         await r.freigeben(msg["key"])
     else:

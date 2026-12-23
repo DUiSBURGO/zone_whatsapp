@@ -41,6 +41,17 @@ class Runtime:
         self.gesendet.pop(zone_id, None)
         await self.speichern()
 
+    async def fehler_loeschen(self):
+        self.letzte = {k: v for k, v in self.letzte.items() if v["ergebnis"] == "gesendet"}
+        await self.speichern()
+
+    def status(self, zone_id):
+        if "alle" in self.aus:
+            return "Urlaubsmodus"
+        if zone_id in self.aus:
+            return "Ausgeschaltet"
+        return "Gesperrt" if zone_id in self.gesendet else "Bereit"
+
     async def schalten(self, key, an):
         if an:
             self.aus.discard(key)
