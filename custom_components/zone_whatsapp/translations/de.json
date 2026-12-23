@@ -2,21 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "👤 Person & Nummern",
-        "data": {
-          "person": "Person",
-          "eigene_land": "Dein Land",
-          "eigene_nummer": "📱 Deine Handynummer",
-          "empfaenger_land": "Land des Empfängers",
-          "empfaenger_nummer": "💬 Nummer des Empfängers",
-          "zuhause_zone": "🏠 Zuhause-Zone"
-        },
-        "data_description": {
-          "eigene_nummer": "Ohne Vorwahl, z. B. 0170 1234567"
-        }
-      },
-      "kontakt": {
-        "title": "👤 Person & Nummern",
+        "title": "👤 Person",
         "data": {
           "person": "Person",
           "eigene_land": "Dein Land",
@@ -34,21 +20,33 @@
         "data": {
           "name": "Name",
           "zone": "Ort",
+          "ereignis": "Wann senden?",
           "nachricht": "Nachricht",
           "verzoegerung": "⏱️ Verzögerung",
+          "tage": "Wochentage",
+          "von": "Von",
+          "bis": "Bis",
+          "empfaenger": "Andere Empfänger",
           "loeschen": "🗑️ Diese Zone löschen"
+        },
+        "data_description": {
+          "nachricht": "Platzhalter: {platzhalter}",
+          "tage": "Leer = jeden Tag",
+          "empfaenger": "Mit Vorwahl, z. B. +43… Leer = Standard-Empfänger"
         }
       },
-      "menu": {
-        "title": "📍 Deine Zonen",
-        "description": "Zone antippen zum Ändern. Zum Übernehmen auf „Speichern“ tippen."
+      "weiter": {
+        "title": "Noch eine Zone?"
       }
     }
   },
   "options": {
     "step": {
-      "kontakt": {
-        "title": "👤 Person & Nummern",
+      "init": {
+        "title": "⚙️ Zone WhatsApp"
+      },
+      "person": {
+        "title": "👤 Person",
         "data": {
           "person": "Person",
           "eigene_land": "Dein Land",
@@ -61,20 +59,45 @@
           "eigene_nummer": "Ohne Vorwahl, z. B. 0170 1234567"
         }
       },
+      "zonen": {
+        "title": "📍 Deine Zonen"
+      },
       "zone": {
         "title": "📍 {titel}",
         "data": {
           "name": "Name",
           "zone": "Ort",
+          "ereignis": "Wann senden?",
           "nachricht": "Nachricht",
           "verzoegerung": "⏱️ Verzögerung",
+          "tage": "Wochentage",
+          "von": "Von",
+          "bis": "Bis",
+          "empfaenger": "Andere Empfänger",
           "loeschen": "🗑️ Diese Zone löschen"
+        },
+        "data_description": {
+          "nachricht": "Platzhalter: {platzhalter}",
+          "tage": "Leer = jeden Tag",
+          "empfaenger": "Mit Vorwahl, z. B. +43… Leer = Standard-Empfänger"
         }
       },
-      "menu": {
-        "title": "📍 Deine Zonen",
-        "description": "Zone antippen zum Ändern. Zum Übernehmen auf „Speichern“ tippen."
+      "benachrichtigung": {
+        "title": "🔔 Benachrichtigung",
+        "data": {
+          "rueckfrage": "Vor dem Senden aufs Handy nachfragen",
+          "rueckfrage_dienst": "Dein Handy",
+          "rueckfrage_timeout": "Wartezeit auf Antwort",
+          "fahrzeit_sensor": "🚗 Fahrzeit-Sensor"
+        },
+        "data_description": {
+          "rueckfrage_timeout": "Ohne Antwort wird nicht gesendet",
+          "fahrzeit_sensor": "z. B. Waze, Google Maps oder HERE"
+        }
       }
+    },
+    "error": {
+      "dienst_fehlt": "Bitte wähle dein Handy aus."
     }
   }
 }
