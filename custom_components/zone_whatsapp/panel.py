@@ -24,7 +24,7 @@ async def async_setup_panel(hass, entry):
     if zeigen and not da:
         await panel_custom.async_register_panel(
             hass, frontend_url_path=URL, webcomponent_name="zone-whatsapp-panel",
-            module_url=f"{STATIC}/panel.js?v=3.4.0", sidebar_title="Zone WhatsApp",
+            module_url=f"{STATIC}/panel.js?v=3.5.0", sidebar_title="Zone WhatsApp",
             sidebar_icon="mdi:map-marker-radius", require_admin=True)
     elif not zeigen and da:
         frontend.async_remove_panel(hass, URL)
@@ -46,7 +46,7 @@ async def ws_get(hass, connection, msg):
         return
     r = entry.runtime_data
     connection.send_result(msg["id"], {
-        "data": {**r.data, "zonen": r.zonen}, "letzte": r.letzte, "aus": list(r.aus), "gesperrt": r.gesendet,
+        "data": {**r.data, "zonen": r.zonen}, "letzte": r.letzte, "aus": list(r.aus), "gesperrt": r.gesendet, "protokoll": r.protokoll,
         "dienste": sorted(d for d in hass.services.async_services_for_domain("notify")
                           if d.startswith("mobile_app_"))})
 

@@ -12,6 +12,8 @@ async def async_setup_entry(hass, entry):
     runtime = Runtime(hass, entry)
     await runtime.laden()
     entry.runtime_data = runtime
+    person = hass.states.get(runtime.data["person"])
+    runtime.log(f"Integration gestartet, Person: {person.state if person else 'noch unbekannt'}")
 
     # Schalter, Sensoren und Buttons gelöschter Zonen entfernen
     gueltig = {f"{entry.entry_id}_urlaub"} | {

@@ -25,16 +25,21 @@ class Runtime:
         self.aus = set()  # abgeschaltete Schalter
         self.gesendet = {}  # Zone -> Zeitpunkt, gesperrt bis zur Heimkehr
         self.tasks = {}
+        self.protokoll = []
 
     async def laden(self):
         gespeichert = await self.store.async_load() or {}
         self.letzte = gespeichert.get("letzte", {})
         self.aus = set(gespeichert.get("aus", []))
         self.gesendet = gespeichert.get("gesperrt", {})
+        self.protokoll = gespeichert.get("protokoll", [])
+
+    def inhalt(self):
+        return {"letzte": self.letzte, "aus": list(self.aus),
+                "gesperrt": self.gesendet, "protokoll": self.protokoll}
 
     async def speichern(self):
-        await self.store.async_save({"letzte": self.letzte, "aus": list(self.aus),
-                                     "gesperrt": self.gesendet})
+        await self.store.async_save(self.inhalt())
         async_dispatcher_send(self.hass, self.signal)
 
     async def freigeben(self, zone_id):
@@ -180,12 +185,32 @@ class Runtime:
         finally:
             abmelden()
 
+    def log(self, text, z=None):
+        if z:
+            text = f"{zonen_name(self.hass, z)}: {text}"
+        self.protokoll = [{"zeit": dt_util.utcnow().isoformat(), "text": text}, *self.protokoll][:80]
+        self.store.async_delay_save(self.inhalt, 2)
+
     async def ausloesen(self, z):
         await asyncio.sleep(float(z.get("verzoegerung") or 0) * 60)
-        if self.data.get("rueckfrage") and not await self.rueckfrage(z):
-            return
+        if self.data.get("rueckfrage"):
+            self.log("Rückfrage ans Handy gesendet", z)
+            if not await self.rueckfrage(z):
+                self.log("Nicht gesendet (abgebrochen oder keine Antwort)", z)
+                return
         self.gesendet[z["id"]] = dt_util.utcnow().isoformat()
-        await self.senden(z)
+        self.log(f"Senden: {await self.senden(z)}", z)
+
+    def hindernis(self, z):
+        if "alle" in self.aus:
+            return "Urlaubsmodus ist an"
+        if z["id"] in self.aus:
+            return "Zone ist ausgeschaltet"
+        if z["id"] in self.gesendet:
+            return "gesperrt bis zur Heimkehr"
+        if not self.im_zeitfenster(z):
+            return "außerhalb von Wochentag oder Zeitfenster"
+        return None
 
     @callback
     def person_geaendert(self, event):
@@ -193,29 +218,36 @@ class Runtime:
         new = event.data.get("new_state")
         if old is None or new is None or old.state == new.state:
             return
+        self.log(f"Person: {old.state} → {new.state}")
         unklar = ("unknown", "unavailable")
         if old.state in unklar or new.state in unklar:
+            self.log("Ignoriert, weil der Standort unbekannt war")
             return
         if new.state == self.state_name(self.data.get("zuhause_zone") or "zone.home"):
             if self.gesendet:
                 self.gesendet.clear()
+                self.log("Zuhause: alle Sperren aufgehoben")
                 self.hass.async_create_task(self.speichern())
         for z in self.zonen:
             name = self.state_name(z["zone"])
+            if name is None:
+                self.log(f"Ort {z['zone']} nicht gefunden", z)
+                continue
             verlassen = z.get("ereignis") == "verlassen"
             betreten, raus = new.state == name, old.state == name
             task = self.tasks.get(z["id"])
-            # Wartende Nachricht abbrechen, wenn man umgekehrt ist
-            if task and (betreten if verlassen else raus):
+            wartet = task is not None and not task.done()
+            if wartet and (betreten if verlassen else raus):
                 task.cancel()
+                self.log("Wartende Nachricht abgebrochen (umgekehrt)", z)
             if not (raus if verlassen else betreten):
                 continue
-            if "alle" in self.aus or z["id"] in self.aus or z["id"] in self.gesendet:
+            if grund := self.hindernis(z):
+                self.log(f"Nicht gesendet: {grund}", z)
                 continue
-            if not self.im_zeitfenster(z):
-                continue
-            if task:
+            if wartet:
                 task.cancel()
+            self.log(f"Ausgelöst, sendet in {z.get('verzoegerung') or 0} min", z)
             self.tasks[z["id"]] = self.entry.async_create_background_task(
                 self.hass, self.ausloesen(z), f"{DOMAIN}_{z['id']}"
             )
