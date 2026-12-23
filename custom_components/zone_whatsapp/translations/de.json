@@ -90,7 +90,8 @@
           "rueckfrage": "Vor dem Senden aufs Handy nachfragen",
           "rueckfrage_dienst": "Dein Handy",
           "rueckfrage_timeout": "Wartezeit auf Antwort",
-          "fahrzeit_sensor": "🚗 Fahrzeit-Sensor"
+          "fahrzeit_sensor": "🚗 Fahrzeit-Sensor",
+          "seitenleiste": "In der Seitenleiste anzeigen"
         },
         "data_description": {
           "rueckfrage_timeout": "Ohne Antwort wird nicht gesendet",
