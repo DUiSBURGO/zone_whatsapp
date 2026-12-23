@@ -115,8 +115,7 @@ class Runtime:
             try:
                 await self.hass.services.async_call(
                     "whatsapp", "send_message",
-                    {"account": self.data["eigene_nummer"], "target": ziel,
-                     "message": nachricht},
+                    {"target": ziel, "message": nachricht},  # ohne "account": Standardkonto
                     blocking=True,
                 )
             except Exception as err:  # Fehler im Sensor anzeigen
