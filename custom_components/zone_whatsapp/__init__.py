@@ -5,13 +5,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, Event, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .const import DOMAIN
+from .const import DOMAIN, lese_zonen
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data = {**entry.data, **entry.options}
+    zonen = lese_zonen(data)
     state = {"sent": False, "task": None}
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = state
 
@@ -25,16 +26,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return None
         return zone.attributes.get("friendly_name")
 
-    async def send_after_delay(zone_entity, message):
-        delay_min = data.get("verzoegerung_minuten") or 0
+    async def send_after_delay(eintrag):
         try:
-            delay_min = float(delay_min)
+            delay_min = float(eintrag.get("verzoegerung") or 0)
         except (TypeError, ValueError):
             delay_min = 0
         if delay_min > 0:
             await asyncio.sleep(delay_min * 60)
         person = hass.states.get(data["person"])
-        if person is None or person.state != zone_state_name(zone_entity):
+        if person is None or person.state != zone_state_name(eintrag["zone"]):
             return
         if state["sent"]:
             return
@@ -45,7 +45,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             {
                 "account": data["eigene_nummer"],
                 "target": data["empfaenger_nummer"],
-                "message": message,
+                "message": eintrag["nachricht"],
             },
             blocking=False,
         )
@@ -64,18 +64,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             return
         if state["sent"]:
             return
-        for i in range(1, 5):
-            zone_entity = data.get(f"zone_{i}")
-            message = data.get(f"nachricht_{i}")
-            if not zone_entity or not message:
+        for eintrag in zonen:
+            zone_entity = eintrag.get("zone")
+            if not zone_entity or not eintrag.get("nachricht"):
                 continue
             if zone_entity == "zone.home":
                 continue
             if new.state == zone_state_name(zone_entity):
                 if state["task"] and not state["task"].done():
                     state["task"].cancel()
-                state["task"] = hass.async_create_task(
-                    send_after_delay(zone_entity, message)
+                state["task"] = entry.async_create_background_task(
+                    hass, send_after_delay(eintrag), "zone_whatsapp_senden"
                 )
                 break
 
