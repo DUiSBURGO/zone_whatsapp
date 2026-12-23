@@ -37,7 +37,10 @@ class ZoneWhatsAppPanel extends HTMLElement {
     ${this.zeigeFehler ? this.fehler() : ""}
     <div class="card row"><div>🏖️ <b>Urlaubsmodus</b><br><small>An = es wird nichts automatisch gesendet.</small></div><input type="checkbox" data-sw="alle" ${aus.includes("alle") ? "checked" : ""}></div>
     ${data.zonen.map(z => { const x = letzte[z.id]; return `<div class="card"><div class="row"><div><b>${e(z.name || this.name(z.zone))}</b><br><small>${z.ereignis === "verlassen" ? "Beim Verlassen" : "Bei Ankunft"} · ${+z.verzoegerung || 0} min</small></div><input type="checkbox" data-sw="${e(z.id)}" ${aus.includes(z.id) ? "" : "checked"}></div>
-      <p><small>${x ? `${x.ergebnis === "gesendet" ? "✅" : "⚠️"} ${new Date(x.zeit).toLocaleString("de-DE")}` : "Noch nichts gesendet"}</small></p><p>${this.status(z.id, aus, gesperrt)}</p><button data-test="${e(z.id)}">Test senden</button> ${gesperrt[z.id] ? `<button data-frei="${e(z.id)}">Wieder freigeben</button>` : ""}</div>`; }).join("")}`;
+      <p><small>${x ? `${x.ergebnis === "gesendet" ? "✅" : "⚠️"} ${new Date(x.zeit).toLocaleString("de-DE")}` : "Noch nichts gesendet"}</small></p><p>${this.status(z.id, aus, gesperrt)}</p><button data-test="${e(z.id)}">Test senden</button> ${gesperrt[z.id] ? `<button data-frei="${e(z.id)}">Wieder freigeben</button>` : ""}</div>`; }).join("")}${this.protokoll()}`;
+  }
+  protokoll() {
+    return `<div class="card"><div class="row"><b>📋 Protokoll</b><button data-neu>Aktualisieren</button></div>${(this.s.protokoll || []).map(p => `<p><small>${new Date(p.zeit).toLocaleString("de-DE")}</small><br>${e(p.text)}</p>`).join("") || "<p><small>Noch keine Einträge</small></p>"}</div>`;
   }
   fehler() {
     const {data, letzte} = this.s;
@@ -86,6 +89,7 @@ class ZoneWhatsAppPanel extends HTMLElement {
     on("[data-sw]", "change", el => { const urlaub = el.dataset.sw === "alle"; this.action(el.dataset.sw, el.checked !== urlaub ? "an" : "aus"); });
     on("[data-fehler]", "click", () => { this.zeigeFehler = !this.zeigeFehler; this.render(); });
     on("[data-reset]", "click", () => { this.zeigeFehler = false; this.action("alle", "fehler", "Fehler zurückgesetzt ✅"); });
+    on("[data-neu]", "click", () => this.load());
     on("[data-frei]", "click", el => this.action(el.dataset.frei, "frei", "Zone wieder freigegeben ✅"));
     on("[data-test]", "click", el => { el.disabled = true; this.action(el.dataset.test, "test", "Test an deine Nummer gesendet ✅"); });
   }
