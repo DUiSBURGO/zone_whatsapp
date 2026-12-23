@@ -87,7 +87,7 @@ class ZoneWhatsAppPanel extends HTMLElement {
     on("[data-fehler]", "click", () => { this.zeigeFehler = !this.zeigeFehler; this.render(); });
     on("[data-reset]", "click", () => { this.zeigeFehler = false; this.action("alle", "fehler", "Fehler zurückgesetzt ✅"); });
     on("[data-frei]", "click", el => this.action(el.dataset.frei, "frei", "Zone wieder freigegeben ✅"));
-    on("[data-test]", "click", el => { el.disabled = true; this.action(el.dataset.test, "test", "Test gesendet ✅"); });
+    on("[data-test]", "click", el => { el.disabled = true; this.action(el.dataset.test, "test", "Test an deine Nummer gesendet ✅"); });
   }
   collect() {
     const v = {};
