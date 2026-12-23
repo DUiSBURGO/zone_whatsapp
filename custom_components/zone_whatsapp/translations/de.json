@@ -1,0 +1,120 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "👤 Kontakt",
+        "description": "Schritt 1 von 2: Wer wird verfolgt und wer bekommt die Nachricht?",
+        "data": {
+          "person": "Person",
+          "eigene_land": "Dein Land",
+          "eigene_nummer": "📱 Deine Handynummer",
+          "empfaenger_land": "Land des Empfängers",
+          "empfaenger_nummer": "💬 Nummer des Empfängers"
+        },
+        "data_description": {
+          "eigene_nummer": "Ohne Vorwahl, z. B. 0170 1234567"
+        }
+      },
+      "zonen": {
+        "title": "📍 Zonen & Nachrichten",
+        "description": "Schritt 2 von 2: Tippe auf eine Zone, um sie auszuklappen.",
+        "sections": {
+          "zone_1": {
+            "name": "📍 Zone 1",
+            "data": {
+              "zone_1": "Ort",
+              "nachricht_1": "Nachricht"
+            }
+          },
+          "zone_2": {
+            "name": "📍 Zone 2 (optional)",
+            "data": {
+              "zone_2": "Ort",
+              "nachricht_2": "Nachricht"
+            }
+          },
+          "zone_3": {
+            "name": "📍 Zone 3 (optional)",
+            "data": {
+              "zone_3": "Ort",
+              "nachricht_3": "Nachricht"
+            }
+          },
+          "zone_4": {
+            "name": "📍 Zone 4 (optional)",
+            "data": {
+              "zone_4": "Ort",
+              "nachricht_4": "Nachricht"
+            }
+          },
+          "extras": {
+            "name": "⚙️ Weitere Einstellungen",
+            "data": {
+              "verzoegerung_minuten": "Verzögerung",
+              "zuhause_zone": "Zuhause-Zone"
+            }
+          }
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "👤 Kontakt",
+        "description": "Schritt 1 von 2: Wer wird verfolgt und wer bekommt die Nachricht?",
+        "data": {
+          "person": "Person",
+          "eigene_land": "Dein Land",
+          "eigene_nummer": "📱 Deine Handynummer",
+          "empfaenger_land": "Land des Empfängers",
+          "empfaenger_nummer": "💬 Nummer des Empfängers"
+        },
+        "data_description": {
+          "eigene_nummer": "Ohne Vorwahl, z. B. 0170 1234567"
+        }
+      },
+      "zonen": {
+        "title": "📍 Zonen & Nachrichten",
+        "description": "Schritt 2 von 2: Tippe auf eine Zone, um sie auszuklappen.",
+        "sections": {
+          "zone_1": {
+            "name": "📍 Zone 1",
+            "data": {
+              "zone_1": "Ort",
+              "nachricht_1": "Nachricht"
+            }
+          },
+          "zone_2": {
+            "name": "📍 Zone 2 (optional)",
+            "data": {
+              "zone_2": "Ort",
+              "nachricht_2": "Nachricht"
+            }
+          },
+          "zone_3": {
+            "name": "📍 Zone 3 (optional)",
+            "data": {
+              "zone_3": "Ort",
+              "nachricht_3": "Nachricht"
+            }
+          },
+          "zone_4": {
+            "name": "📍 Zone 4 (optional)",
+            "data": {
+              "zone_4": "Ort",
+              "nachricht_4": "Nachricht"
+            }
+          },
+          "extras": {
+            "name": "⚙️ Weitere Einstellungen",
+            "data": {
+              "verzoegerung_minuten": "Verzögerung",
+              "zuhause_zone": "Zuhause-Zone"
+            }
+          }
+        }
+      }
+    }
+  }
+}
