@@ -1,0 +1,177 @@
+import asyncio
+import logging
+import uuid
+from datetime import timedelta
+
+from homeassistant.core import callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN, lese_zonen, zonen_name
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class Runtime:
+    def __init__(self, hass, entry):
+        self.hass = hass
+        self.entry = entry
+        self.data = {**entry.data, **entry.options}
+        self.zonen = lese_zonen(self.data)
+        self.signal = f"{DOMAIN}_{entry.entry_id}"
+        self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self.letzte = {}
+        self.aus = set()  # abgeschaltete Schalter
+        self.gesendet = set()  # je Zone nur einmal, bis man wieder zuhause war
+        self.tasks = {}
+
+    async def laden(self):
+        gespeichert = await self.store.async_load() or {}
+        self.letzte = gespeichert.get("letzte", {})
+        self.aus = set(gespeichert.get("aus", []))
+
+    async def speichern(self):
+        await self.store.async_save({"letzte": self.letzte, "aus": list(self.aus)})
+        async_dispatcher_send(self.hass, self.signal)
+
+    async def schalten(self, key, an):
+        if an:
+            self.aus.discard(key)
+        else:
+            self.aus.add(key)
+            for zone_id, task in self.tasks.items():
+                if key in (zone_id, "alle"):
+                    task.cancel()
+        await self.speichern()
+
+    def state_name(self, zone_entity):
+        if zone_entity == "zone.home":
+            return "home"
+        zone = self.hass.states.get(zone_entity)
+        return zone.attributes.get("friendly_name") if zone else None
+
+    def im_zeitfenster(self, z):
+        jetzt = dt_util.now()
+        if z.get("tage") and str(jetzt.weekday()) not in z["tage"]:
+            return False
+        uhr = jetzt.strftime("%H:%M:%S")
+        von, bis = z.get("von") or "00:00:00", z.get("bis") or "23:59:59"
+        if von <= bis:
+            return von <= uhr <= bis
+        return uhr >= von or uhr <= bis  # Fenster über Mitternacht
+
+    def text(self, z):
+        jetzt = dt_util.now()
+        fahrzeit = ankunft = "?"
+        sensor = self.hass.states.get(self.data.get("fahrzeit_sensor") or "")
+        if sensor:
+            try:
+                minuten = float(sensor.state)
+                einheit = sensor.attributes.get("unit_of_measurement")
+                minuten *= {"s": 1 / 60, "h": 60}.get(einheit, 1)
+                fahrzeit = f"{round(minuten)} Minuten"
+                ankunft = f"{jetzt + timedelta(minutes=minuten):%H:%M}"
+            except ValueError:
+                pass
+        person = self.hass.states.get(self.data["person"])
+        werte = {
+            "zone": zonen_name(self.hass, z),
+            "uhrzeit": f"{jetzt:%H:%M}",
+            "fahrzeit": fahrzeit,
+            "ankunft": ankunft,
+            "name": person.name if person else "",
+        }
+        nachricht = z["nachricht"]
+        for key, wert in werte.items():
+            nachricht = nachricht.replace("{" + key + "}", wert)
+        return nachricht
+
+    async def senden(self, z):
+        nachricht = self.text(z)
+        ergebnis = "gesendet"
+        for ziel in z.get("empfaenger") or [self.data["empfaenger_nummer"]]:
+            try:
+                await self.hass.services.async_call(
+                    "whatsapp", "send_message",
+                    {"account": self.data["eigene_nummer"], "target": ziel,
+                     "message": nachricht},
+                    blocking=True,
+                )
+            except Exception as err:  # Fehler im Sensor anzeigen
+                _LOGGER.error("Senden an %s fehlgeschlagen: %s", ziel, err)
+                ergebnis = f"Fehler: {err}"
+        self.letzte[z["id"]] = {
+            "zeit": dt_util.utcnow().isoformat(),
+            "ergebnis": ergebnis,
+            "nachricht": nachricht,
+        }
+        await self.speichern()
+        return ergebnis
+
+    async def rueckfrage(self, z):
+        token = uuid.uuid4().hex
+        ja, nein = f"ZW_JA_{token}", f"ZW_NEIN_{token}"
+        antwort = self.hass.loop.create_future()
+
+        @callback
+        def reagiert(event):
+            aktion = event.data.get("action")
+            if aktion in (ja, nein) and not antwort.done():
+                antwort.set_result(aktion == ja)
+
+        abmelden = self.hass.bus.async_listen("mobile_app_notification_action", reagiert)
+        try:
+            await self.hass.services.async_call(
+                "notify", self.data["rueckfrage_dienst"].removeprefix("notify."),
+                {"title": f"WhatsApp senden? ({zonen_name(self.hass, z)})",
+                 "message": self.text(z),
+                 "data": {"tag": f"zw_{z['id']}", "actions": [
+                     {"action": ja, "title": "Senden"},
+                     {"action": nein, "title": "Abbrechen"}]}},
+                blocking=True,
+            )
+            minuten = float(self.data.get("rueckfrage_timeout") or 5)
+            return await asyncio.wait_for(antwort, minuten * 60)
+        except TimeoutError:
+            return False  # keine Antwort = nicht senden
+        finally:
+            abmelden()
+
+    async def ausloesen(self, z):
+        await asyncio.sleep(float(z.get("verzoegerung") or 0) * 60)
+        if self.data.get("rueckfrage") and not await self.rueckfrage(z):
+            return
+        self.gesendet.add(z["id"])
+        await self.senden(z)
+
+    @callback
+    def person_geaendert(self, event):
+        old = event.data.get("old_state")
+        new = event.data.get("new_state")
+        if old is None or new is None or old.state == new.state:
+            return
+        unklar = ("unknown", "unavailable")
+        if old.state in unklar or new.state in unklar:
+            return
+        if new.state == self.state_name(self.data.get("zuhause_zone") or "zone.home"):
+            self.gesendet.clear()
+        for z in self.zonen:
+            name = self.state_name(z["zone"])
+            verlassen = z.get("ereignis") == "verlassen"
+            betreten, raus = new.state == name, old.state == name
+            task = self.tasks.get(z["id"])
+            # Wartende Nachricht abbrechen, wenn man umgekehrt ist
+            if task and (betreten if verlassen else raus):
+                task.cancel()
+            if not (raus if verlassen else betreten):
+                continue
+            if "alle" in self.aus or z["id"] in self.aus or z["id"] in self.gesendet:
+                continue
+            if not self.im_zeitfenster(z):
+                continue
+            if task:
+                task.cancel()
+            self.tasks[z["id"]] = self.entry.async_create_background_task(
+                self.hass, self.ausloesen(z), f"{DOMAIN}_{z['id']}"
+            )

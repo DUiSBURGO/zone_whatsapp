@@ -1,9 +1,12 @@
+import uuid
+
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.helpers import selector
+from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, lese_zonen
+from .const import DOMAIN, lese_zonen, zonen_name
 
 LAENDER = [
     ("+49", "🇩🇪 Deutschland"),
@@ -61,18 +64,48 @@ def kontakt_schema():
     return vol.Schema(fields)
 
 
+TAGE = [("0", "Montag"), ("1", "Dienstag"), ("2", "Mittwoch"), ("3", "Donnerstag"),
+        ("4", "Freitag"), ("5", "Samstag"), ("6", "Sonntag")]
+PLATZHALTER = "{zone}, {uhrzeit}, {fahrzeit}, {ankunft}, {name}"
+
+
+def auswahl(paare, **config):
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=[{"value": v, "label": n} for v, n in paare], **config))
+
+
+def zahl(mini, maxi):
+    return selector.NumberSelector(selector.NumberSelectorConfig(
+        min=mini, max=maxi, step=1, unit_of_measurement="min"))
+
+
 def zone_schema(loeschbar):
     fields = {
         vol.Optional("name"): text(),
         vol.Required("zone"): entity("zone"),
+        vol.Required("ereignis", default="ankunft"): auswahl(
+            [("ankunft", "Bei Ankunft"), ("verlassen", "Beim Verlassen")]),
         vol.Required("nachricht"): text(multiline=True),
-        vol.Required("verzoegerung", default=0): selector.NumberSelector(
-            selector.NumberSelectorConfig(min=0, max=60, step=1, unit_of_measurement="min")
-        ),
+        vol.Required("verzoegerung", default=0): zahl(0, 60),
+        vol.Optional("tage"): auswahl(TAGE, multiple=True),
+        vol.Optional("von"): selector.TimeSelector(),
+        vol.Optional("bis"): selector.TimeSelector(),
+        vol.Optional("empfaenger"): text(multiple=True, type=selector.TextSelectorType.TEL),
     }
     if loeschbar:
         fields[vol.Optional("loeschen", default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
+
+
+def meldung_schema(dienste):
+    return vol.Schema({
+        vol.Required("rueckfrage", default=False): selector.BooleanSelector(),
+        vol.Optional("rueckfrage_dienst"): auswahl(
+            [(d, d) for d in dienste], custom_value=True),
+        vol.Required("rueckfrage_timeout", default=5): zahl(1, 60),
+        vol.Optional("fahrzeit_sensor"): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="sensor", device_class="duration")),
+    })
 
 
 class Schritte:
@@ -94,23 +127,6 @@ class Schritte:
 
         return oeffnen
 
-    def _zonen_name(self, z):
-        if z.get("name"):
-            return z["name"]
-        state = self.hass.states.get(z["zone"])
-        return state.name if state else z["zone"]
-
-    async def async_step_menu(self, user_input=None):
-        punkte = {
-            f"zone_{i}": f"📍 {self._zonen_name(z)} ({int(z.get('verzoegerung') or 0)} min)"
-            for i, z in enumerate(self._zonen)
-        }
-        punkte["neu"] = "➕ Zone hinzufügen"
-        punkte["kontakt"] = "👤 Person & Nummern"
-        if self._zonen:
-            punkte["speichern"] = "✅ Speichern"
-        return self.async_show_menu(step_id="menu", menu_options=punkte)
-
     async def async_step_neu(self, user_input=None):
         self._index = None
         return self._zone_formular()
@@ -118,23 +134,29 @@ class Schritte:
     def _zone_formular(self):
         neu = self._index is None
         werte = {} if neu else dict(self._zonen[self._index])
-        if werte and not werte.get("name"):
-            werte["name"] = self._zonen_name(werte)
+        titel = "Neue Zone" if neu else zonen_name(self.hass, werte)
+        if not neu:
+            werte["name"] = titel
         schema = self.add_suggested_values_to_schema(zone_schema(not neu), werte)
-        titel = "Neue Zone" if neu else self._zonen_name(werte)
         return self.async_show_form(
             step_id="zone", data_schema=schema,
-            description_placeholders={"titel": titel},
+            description_placeholders={"titel": titel, "platzhalter": PLATZHALTER},
         )
 
     async def async_step_zone(self, user_input=None):
         if user_input.pop("loeschen", False):
             del self._zonen[self._index]
-        elif self._index is None:
-            self._zonen.append(user_input)
         else:
-            self._zonen[self._index] = user_input
-        return await self.async_step_menu()
+            user_input["empfaenger"] = [
+                volle_nummer("+49", n)
+                for n in user_input.get("empfaenger", []) if n.strip()
+            ]
+            if self._index is None:
+                self._zonen.append({"id": uuid.uuid4().hex, **user_input})
+            else:
+                user_input["id"] = self._zonen[self._index]["id"]
+                self._zonen[self._index] = user_input
+        return await self._nach_zone()
 
     def _kontakt_formular(self, step_id):
         werte = dict(self._daten)
@@ -151,20 +173,9 @@ class Schritte:
             )
         self._daten.update(user_input)
 
-    async def async_step_kontakt(self, user_input=None):
-        if user_input is None:
-            return self._kontakt_formular("kontakt")
-        self._kontakt_merken(user_input)
-        return await self.async_step_menu()
-
-    async def async_step_speichern(self, user_input=None):
-        keys = ("person", "eigene_nummer", "empfaenger_nummer", "zuhause_zone")
-        daten = {k: self._daten[k] for k in keys if k in self._daten}
-        daten["zonen"] = self._zonen
-        return self._speichern(daten)
-
-
 class ZoneWhatsAppConfigFlow(Schritte, config_entries.ConfigFlow, domain=DOMAIN):
+    """Ersteinrichtung: erst Person und Nummern, dann die Zonen."""
+
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
@@ -174,8 +185,16 @@ class ZoneWhatsAppConfigFlow(Schritte, config_entries.ConfigFlow, domain=DOMAIN)
         self._kontakt_merken(user_input)
         return await self.async_step_neu()
 
-    def _speichern(self, daten):
-        return self.async_create_entry(title="Zone WhatsApp", data=daten)
+    async def _nach_zone(self):
+        return await self.async_step_weiter()
+
+    async def async_step_weiter(self, user_input=None):
+        return self.async_show_menu(step_id="weiter", menu_options={
+            "neu": "➕ Weitere Zone", "fertig": "✅ Fertig"})
+
+    async def async_step_fertig(self, user_input=None):
+        return self.async_create_entry(
+            title="Zone WhatsApp", data={**self._daten, "zonen": self._zonen})
 
     @staticmethod
     def async_get_options_flow(config_entry):
@@ -183,13 +202,67 @@ class ZoneWhatsAppConfigFlow(Schritte, config_entries.ConfigFlow, domain=DOMAIN)
 
 
 class ZoneWhatsAppOptionsFlow(Schritte, config_entries.OptionsFlow):
-    async def async_step_init(self, user_input=None):
+    """Bearbeiten: drei Bereiche, jede Änderung wird sofort gespeichert."""
+
+    def _laden(self):
         self._daten = {**self.config_entry.data, **self.config_entry.options}
         self._zonen = lese_zonen(self._daten)
-        return await self.async_step_menu()
 
-    def _speichern(self, daten):
+    def _sichern(self):
+        keys = ("person", "eigene_nummer", "empfaenger_nummer", "zuhause_zone",
+                "rueckfrage", "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor")
+        daten = {k: self._daten[k] for k in keys if k in self._daten}
+        daten["zonen"] = self._zonen
         self.hass.config_entries.async_update_entry(
-            self.config_entry, data=daten, options={}
-        )
-        return self.async_create_entry(title="", data={})
+            self.config_entry, data=daten, options={})
+
+    async def async_step_init(self, user_input=None):
+        self._laden()
+        return self.async_show_menu(step_id="init", menu_options={
+            "person": "👤 Person", "zonen": "📍 Zonen",
+            "benachrichtigung": "🔔 Benachrichtigung"})
+
+    async def async_step_person(self, user_input=None):
+        if user_input is None:
+            return self._kontakt_formular("person")
+        self._kontakt_merken(user_input)
+        self._sichern()
+        return await self.async_step_init()
+
+    async def async_step_zonen(self, user_input=None):
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        punkte = {}
+        for i, z in enumerate(self._zonen):
+            titel = f"📍 {zonen_name(self.hass, z)}"
+            letzte = runtime.letzte.get(z["id"]) if runtime else None
+            if letzte:
+                zeit = dt_util.as_local(dt_util.parse_datetime(letzte["zeit"]))
+                zeichen = "✅" if letzte["ergebnis"] == "gesendet" else "⚠️"
+                titel += f" · {zeichen} {zeit:%d.%m. %H:%M}"
+            punkte[f"zone_{i}"] = titel
+        punkte["neu"] = "➕ Zone hinzufügen"
+        punkte["init"] = "⬅️ Zurück"
+        return self.async_show_menu(step_id="zonen", menu_options=punkte)
+
+    async def _nach_zone(self):
+        self._sichern()
+        return await self.async_step_zonen()
+
+    async def async_step_benachrichtigung(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            if user_input["rueckfrage"] and not user_input.get("rueckfrage_dienst"):
+                errors["rueckfrage_dienst"] = "dienst_fehlt"
+            else:
+                for key in ("rueckfrage_dienst", "fahrzeit_sensor"):
+                    self._daten.pop(key, None)
+                self._daten.update(user_input)
+                self._sichern()
+                return await self.async_step_init()
+        dienste = sorted(
+            d for d in self.hass.services.async_services_for_domain("notify")
+            if d.startswith("mobile_app_"))
+        schema = self.add_suggested_values_to_schema(
+            meldung_schema(dienste), user_input or self._daten)
+        return self.async_show_form(
+            step_id="benachrichtigung", data_schema=schema, errors=errors)
