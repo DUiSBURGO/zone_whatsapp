@@ -103,6 +103,8 @@ def meldung_schema(dienste):
         vol.Optional("rueckfrage_dienst"): auswahl(
             [(d, d) for d in dienste], custom_value=True),
         vol.Required("rueckfrage_timeout", default=5): zahl(1, 60),
+        vol.Required("bestaetigung", default="aus"): auswahl(
+            [("aus", "Keine"), ("ha", "In Home Assistant"), ("push", "Push aufs Handy"), ("beides", "Beides")]),
         vol.Required("seitenleiste", default=True): selector.BooleanSelector(),
         vol.Optional("fahrzeit_sensor"): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", device_class="duration")),
@@ -211,7 +213,7 @@ class ZoneWhatsAppOptionsFlow(Schritte, config_entries.OptionsFlow):
 
     def _sichern(self):
         keys = ("person", "eigene_nummer", "empfaenger_nummer", "zuhause_zone",
-                "rueckfrage", "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste")
+                "rueckfrage", "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste", "bestaetigung")
         daten = {k: self._daten[k] for k in keys if k in self._daten}
         daten["zonen"] = self._zonen
         self.hass.config_entries.async_update_entry(

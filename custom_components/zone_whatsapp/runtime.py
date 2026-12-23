@@ -129,7 +129,27 @@ class Runtime:
             "nachricht": nachricht,
         }
         await self.speichern()
+        await self.melden(z, ergebnis, nachricht)
         return ergebnis
+
+    async def melden(self, z, ergebnis, nachricht):
+        art = self.data.get("bestaetigung") or "aus"
+        ok = ergebnis == "gesendet"
+        inhalt = {
+            "title": f"{'✅ WhatsApp gesendet' if ok else '⚠️ WhatsApp fehlgeschlagen'} ({zonen_name(self.hass, z)})",
+            "message": nachricht if ok else ergebnis,
+        }
+        dienst = (self.data.get("rueckfrage_dienst") or "").removeprefix("notify.")
+        ziele = []
+        if art in ("ha", "beides"):
+            ziele.append(("persistent_notification", "create", inhalt))
+        if art in ("push", "beides") and dienst:
+            ziele.append(("notify", dienst, inhalt))
+        for domain, service, daten in ziele:
+            try:
+                await self.hass.services.async_call(domain, service, daten, blocking=True)
+            except Exception as err:
+                _LOGGER.warning("Mitteilung fehlgeschlagen: %s", err)
 
     async def rueckfrage(self, z):
         token = uuid.uuid4().hex
