@@ -29,6 +29,11 @@ async def async_setup_entry(hass, entry):
     await async_setup_panel(hass, entry)
     entry.async_on_unload(async_track_state_change_event(
         hass, [runtime.data["person"]], runtime.person_geaendert))
+    if sensor := runtime.data.get("gateway_sensor"):
+        entry.async_on_unload(async_track_state_change_event(
+            hass, [sensor], runtime.gateway_pruefen))
+        entry.async_on_unload(lambda: runtime.warnung and runtime.warnung())
+        runtime.gateway_pruefen()
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 

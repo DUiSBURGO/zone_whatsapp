@@ -60,6 +60,7 @@ def kontakt_schema():
     for wer in NUMMERN:
         fields[vol.Required(f"{wer}_land", default="+49")] = land
         fields[vol.Required(f"{wer}_nummer")] = text(type=selector.TextSelectorType.TEL)
+    fields[vol.Optional("empfaenger_person")] = entity("person")
     fields[vol.Required("zuhause_zone", default="zone.home")] = entity("zone")
     return vol.Schema(fields)
 
@@ -87,6 +88,8 @@ def zone_schema(loeschbar):
             [("ankunft", "Bei Ankunft"), ("verlassen", "Beim Verlassen")]),
         vol.Required("nachricht"): text(multiline=True),
         vol.Required("verzoegerung", default=0): zahl(0, 60),
+        vol.Required("abstand", default=0): selector.NumberSelector(selector.NumberSelectorConfig(
+            min=0, max=5000, step=50, unit_of_measurement="m", mode=selector.NumberSelectorMode.BOX)),
         vol.Optional("tage"): auswahl(TAGE, multiple=True),
         vol.Optional("von"): selector.TimeSelector(),
         vol.Optional("bis"): selector.TimeSelector(),
@@ -106,6 +109,8 @@ def meldung_schema(dienste):
         vol.Required("bestaetigung", default="aus"): auswahl(
             [("aus", "Keine"), ("ha", "In Home Assistant"), ("push", "Push aufs Handy"), ("beides", "Beides")]),
         vol.Required("seitenleiste", default=True): selector.BooleanSelector(),
+        vol.Optional("gateway_sensor"): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"])),
         vol.Optional("fahrzeit_sensor"): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", device_class="duration")),
     })
@@ -174,6 +179,7 @@ class Schritte:
             user_input[f"{wer}_nummer"] = volle_nummer(
                 user_input.pop(f"{wer}_land"), user_input[f"{wer}_nummer"]
             )
+        self._daten.pop("empfaenger_person", None)
         self._daten.update(user_input)
 
 class ZoneWhatsAppConfigFlow(Schritte, config_entries.ConfigFlow, domain=DOMAIN):
@@ -213,7 +219,7 @@ class ZoneWhatsAppOptionsFlow(Schritte, config_entries.OptionsFlow):
 
     def _sichern(self):
         keys = ("person", "eigene_nummer", "empfaenger_nummer", "zuhause_zone",
-                "rueckfrage", "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste", "bestaetigung")
+                "rueckfrage", "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste", "bestaetigung", "empfaenger_person", "gateway_sensor")
         daten = {k: self._daten[k] for k in keys if k in self._daten}
         daten["zonen"] = self._zonen
         self.hass.config_entries.async_update_entry(
@@ -257,7 +263,7 @@ class ZoneWhatsAppOptionsFlow(Schritte, config_entries.OptionsFlow):
             if user_input["rueckfrage"] and not user_input.get("rueckfrage_dienst"):
                 errors["rueckfrage_dienst"] = "dienst_fehlt"
             else:
-                for key in ("rueckfrage_dienst", "fahrzeit_sensor"):
+                for key in ("rueckfrage_dienst", "fahrzeit_sensor", "gateway_sensor"):
                     self._daten.pop(key, None)
                 self._daten.update(user_input)
                 self._sichern()

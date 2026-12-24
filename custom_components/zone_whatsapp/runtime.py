@@ -5,8 +5,10 @@ from datetime import timedelta
 
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util.location import distance
 
 from .const import DOMAIN, lese_zonen, zonen_name
 
@@ -26,6 +28,7 @@ class Runtime:
         self.gesendet = {}  # Zone -> Zeitpunkt, gesperrt bis zur Heimkehr
         self.tasks = {}
         self.protokoll = []
+        self.warnung = None
 
     async def laden(self):
         gespeichert = await self.store.async_load() or {}
@@ -109,23 +112,56 @@ class Runtime:
             nachricht = nachricht.replace("{" + key + "}", wert)
         return nachricht
 
+    def ist_bei_mir(self, z):
+        """Ist die Person des Standard-Empfängers in der Zone oder höchstens 300 m entfernt?"""
+        andere = self.hass.states.get(self.data.get("empfaenger_person") or "")
+        ich = self.hass.states.get(self.data["person"])
+        if not andere or not ich:
+            return False
+        if andere.state == self.state_name(z["zone"]):
+            return True
+        a, b = ich.attributes, andere.attributes
+        if "latitude" not in a or "latitude" not in b:
+            return False
+        meter = distance(a["latitude"], a["longitude"], b["latitude"], b["longitude"])
+        return meter is not None and meter <= 300
+
+    def ziele(self, z):
+        standard = self.data["empfaenger_nummer"]
+        ziele = z.get("empfaenger") or [standard]
+        if self.ist_bei_mir(z):
+            return [n for n in ziele if n != standard]
+        return ziele
+
     async def senden(self, z, test=False):
         nachricht = self.text(z)
-        ziele = z.get("empfaenger") or [self.data["empfaenger_nummer"]]
+        ziele = [] if test else self.ziele(z)
         if test:  # Tests gehen nur an die eigene Nummer
             nachricht = f"[Test] {nachricht}"
             ziele = [self.data["eigene_nummer"]]
-        ergebnis = "gesendet"
-        for ziel in ziele:
-            try:
-                await self.hass.services.async_call(
-                    "whatsapp", "send_message",
-                    {"target": ziel, "message": nachricht},  # ohne "account": Standardkonto
-                    blocking=True,
-                )
-            except Exception as err:  # Fehler im Sensor anzeigen
-                _LOGGER.error("Senden an %s fehlgeschlagen: %s", ziel, err)
-                ergebnis = f"Fehler: {err}"
+        offen, fehler = list(ziele), ""
+        for pause in [0] if test else [0, 60, 300]:
+            if pause:
+                self.log(f"Fehlgeschlagen, neuer Versuch in {pause // 60} min", z)
+                await asyncio.sleep(pause)
+            rest = []
+            for ziel in offen:
+                try:
+                    await self.hass.services.async_call(
+                        "whatsapp", "send_message",
+                        {"target": ziel, "message": nachricht},  # ohne "account": Standardkonto
+                        blocking=True,
+                    )
+                    if not test:  # erst ein Erfolg sperrt die Zone
+                        self.gesendet[z["id"]] = dt_util.utcnow().isoformat()
+                except Exception as err:  # Fehler im Sensor anzeigen
+                    _LOGGER.error("Senden an %s fehlgeschlagen: %s", ziel, err)
+                    rest.append(ziel)
+                    fehler = str(err)
+            offen = rest
+            if not offen:
+                break
+        ergebnis = f"Fehler: {fehler}" if offen else "gesendet"
         if test:  # zählt nicht als "zuletzt gesendet"
             return ergebnis
         self.letzte[z["id"]] = {
@@ -191,14 +227,62 @@ class Runtime:
         self.protokoll = [{"zeit": dt_util.utcnow().isoformat(), "text": text}, *self.protokoll][:80]
         self.store.async_delay_save(self.inhalt, 2)
 
+    async def weit_genug(self, z):
+        """Beim Verlassen bis zu 60 min warten, bis der Mindestabstand erreicht ist."""
+        abstand = float(z.get("abstand") or 0)
+        if z.get("ereignis") != "verlassen" or not abstand:
+            return True
+        for runde in range(120):
+            ich = self.hass.states.get(self.data["person"])
+            ort = self.hass.states.get(z["zone"])
+            if not ich or not ort or "latitude" not in ich.attributes:
+                return True
+            meter = distance(ich.attributes["latitude"], ich.attributes["longitude"],
+                             ort.attributes["latitude"], ort.attributes["longitude"])
+            if meter is None or meter >= abstand:
+                return True
+            if not runde:
+                self.log(f"Wartet, bis du {int(abstand)} m entfernt bist", z)
+            await asyncio.sleep(30)
+        return False
+
+    def gateway_weg(self):
+        state = self.hass.states.get(self.data.get("gateway_sensor") or "")
+        return state is not None and state.state in ("off", "unavailable", "disconnected")
+
+    @callback
+    def gateway_pruefen(self, event=None):
+        if not self.gateway_weg():
+            if self.warnung:
+                self.warnung()
+                self.warnung = None
+        elif not self.warnung:  # erst warnen, wenn es 5 Minuten anhält
+            self.warnung = async_call_later(self.hass, 300, self.gateway_warnen)
+
+    async def gateway_warnen(self, jetzt):
+        if not self.gateway_weg():
+            return
+        text = "Das WhatsApp Gateway ist seit 5 Minuten getrennt."
+        self.log(text)
+        inhalt = {"title": "⚠️ Zone WhatsApp", "message": text}
+        await self.hass.services.async_call("persistent_notification", "create", inhalt)
+        dienst = (self.data.get("rueckfrage_dienst") or "").removeprefix("notify.")
+        if dienst:
+            await self.hass.services.async_call("notify", dienst, inhalt)
+
     async def ausloesen(self, z):
         await asyncio.sleep(float(z.get("verzoegerung") or 0) * 60)
+        if not self.ziele(z):
+            self.log("Nicht gesendet: Empfänger ist bei dir", z)
+            return
         if self.data.get("rueckfrage"):
             self.log("Rückfrage ans Handy gesendet", z)
             if not await self.rueckfrage(z):
                 self.log("Nicht gesendet (abgebrochen oder keine Antwort)", z)
                 return
-        self.gesendet[z["id"]] = dt_util.utcnow().isoformat()
+        if not await self.weit_genug(z):
+            self.log("Nicht gesendet: Mindestabstand nicht erreicht", z)
+            return
         self.log(f"Senden: {await self.senden(z)}", z)
 
     def hindernis(self, z):
