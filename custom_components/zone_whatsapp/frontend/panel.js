@@ -62,6 +62,7 @@ class ZoneWhatsAppPanel extends HTMLElement {
     <label>Wann senden?</label>${this.sel("ereignis", [["ankunft","Bei Ankunft"],["verlassen","Beim Verlassen"]], z.ereignis)}
     <label>Nachricht</label><textarea data-k="nachricht" rows="3">${e(z.nachricht)}</textarea><small>{zone} {uhrzeit} {fahrzeit} {ankunft} {name}</small>
     <label>Verzögerung (Minuten)</label>${this.inp("verzoegerung", z.verzoegerung || 0, "number")}
+    <label>Mindestabstand in Metern (nur beim Verlassen, 0 = aus)</label>${this.inp("abstand", z.abstand || 0, "number")}
     <label>Wochentage (keiner = jeden Tag)</label><div class="row">${["Mo","Di","Mi","Do","Fr","Sa","So"].map((t,i) => `<span>${t}<br><input type="checkbox" data-tag="${i}" ${z.tage?.includes(String(i)) ? "checked" : ""}></span>`).join("")}</div>
     <label>Von</label>${this.inp("von", z.von, "time")}<label>Bis</label>${this.inp("bis", z.bis, "time")}
     <label>Andere Empfänger (mit Vorwahl, Komma-getrennt)</label>${this.inp("empfaenger", (z.empfaenger || []).join(", "))}
@@ -69,12 +70,12 @@ class ZoneWhatsAppPanel extends HTMLElement {
   }
   person() {
     const d = this.s.data;
-    return `<div class="card"><label>Person</label>${this.sel("person", this.ents("person"), d.person)}<label>Deine Nummer</label>${this.tel("eigene_nummer", d.eigene_nummer)}<label>Empfänger</label>${this.tel("empfaenger_nummer", d.empfaenger_nummer)}<label>Zuhause-Zone</label>${this.sel("zuhause_zone", this.ents("zone"), d.zuhause_zone || "zone.home")}<button class="main" data-save>Speichern</button></div>`;
+    return `<div class="card"><label>Person</label>${this.sel("person", this.ents("person"), d.person)}<label>Deine Nummer</label>${this.tel("eigene_nummer", d.eigene_nummer)}<label>Empfänger</label>${this.tel("empfaenger_nummer", d.empfaenger_nummer)}<label>Person des Empfängers (optional)</label>${this.sel("empfaenger_person", this.ents("person"), d.empfaenger_person, true)}<small>Ist sie bei dir, bekommt ihre Nummer keine Nachricht.</small><label>Zuhause-Zone</label>${this.sel("zuhause_zone", this.ents("zone"), d.zuhause_zone || "zone.home")}<button class="main" data-save>Speichern</button></div>`;
   }
   meldung() {
     const d = this.s.data;
     return `<div class="card"><label>Vor dem Senden nachfragen</label><input type="checkbox" data-k="rueckfrage" ${d.rueckfrage ? "checked" : ""}><label>Dein Handy</label>${this.sel("rueckfrage_dienst", this.s.dienste.map(x => [x,x]), d.rueckfrage_dienst, true)}<label>Wartezeit (Minuten)</label>${this.inp("rueckfrage_timeout", d.rueckfrage_timeout || 5, "number")}<label>Fahrzeit-Sensor</label>${this.sel("fahrzeit_sensor", this.ents("sensor").filter(([i]) => this._h.states[i].attributes.device_class === "duration"), d.fahrzeit_sensor, true)}
-    <label>Mitteilung nach dem Senden</label>${this.sel("bestaetigung", [["aus","Keine"],["ha","In Home Assistant"],["push","Push aufs Handy"],["beides","Beides"]], d.bestaetigung || "aus")}<small>Für Push oben „Dein Handy“ auswählen.</small><label>In der Seitenleiste anzeigen</label><input type="checkbox" data-k="seitenleiste" ${d.seitenleiste === false ? "" : "checked"}><br><small>Wieder einblenden: Integration → Zahnrad → Benachrichtigung.</small><button class="main" data-save>Speichern</button></div>`;
+    <label>Gateway-Status (warnt bei Trennung)</label>${this.sel("gateway_sensor", [...this.ents("binary_sensor"), ...this.ents("sensor")].filter(([i]) => /whatsapp/i.test(i)), d.gateway_sensor, true)}<label>Mitteilung nach dem Senden</label>${this.sel("bestaetigung", [["aus","Keine"],["ha","In Home Assistant"],["push","Push aufs Handy"],["beides","Beides"]], d.bestaetigung || "aus")}<small>Für Push oben „Dein Handy“ auswählen.</small><label>In der Seitenleiste anzeigen</label><input type="checkbox" data-k="seitenleiste" ${d.seitenleiste === false ? "" : "checked"}><br><small>Wieder einblenden: Integration → Zahnrad → Benachrichtigung.</small><button class="main" data-save>Speichern</button></div>`;
   }
   render(msg = "") {
     const r = this.shadowRoot;
