@@ -9,7 +9,8 @@
           "eigene_nummer": "📱 Deine Handynummer",
           "empfaenger_land": "Land des Empfängers",
           "empfaenger_nummer": "💬 Nummer des Empfängers",
-          "zuhause_zone": "🏠 Zuhause-Zone"
+          "zuhause_zone": "🏠 Zuhause-Zone",
+          "empfaenger_person": "Person des Empfängers (optional)"
         },
         "data_description": {
           "eigene_nummer": "Ohne Vorwahl, z. B. 0170 1234567"
@@ -27,7 +28,8 @@
           "von": "Von",
           "bis": "Bis",
           "empfaenger": "Andere Empfänger",
-          "loeschen": "🗑️ Diese Zone löschen"
+          "loeschen": "🗑️ Diese Zone löschen",
+          "abstand": "Mindestabstand (nur beim Verlassen)"
         },
         "data_description": {
           "nachricht": "Platzhalter: {platzhalter}",
@@ -55,7 +57,8 @@
           "eigene_nummer": "📱 Deine Handynummer",
           "empfaenger_land": "Land des Empfängers",
           "empfaenger_nummer": "💬 Nummer des Empfängers",
-          "zuhause_zone": "🏠 Zuhause-Zone"
+          "zuhause_zone": "🏠 Zuhause-Zone",
+          "empfaenger_person": "Person des Empfängers (optional)"
         },
         "data_description": {
           "eigene_nummer": "Ohne Vorwahl, z. B. 0170 1234567"
@@ -76,7 +79,8 @@
           "von": "Von",
           "bis": "Bis",
           "empfaenger": "Andere Empfänger",
-          "loeschen": "🗑️ Diese Zone löschen"
+          "loeschen": "🗑️ Diese Zone löschen",
+          "abstand": "Mindestabstand (nur beim Verlassen)"
         },
         "data_description": {
           "nachricht": "Platzhalter: {platzhalter}",
@@ -92,7 +96,8 @@
           "rueckfrage_timeout": "Wartezeit auf Antwort",
           "fahrzeit_sensor": "🚗 Fahrzeit-Sensor",
           "seitenleiste": "In der Seitenleiste anzeigen",
-          "bestaetigung": "Mitteilung nach dem Senden"
+          "bestaetigung": "Mitteilung nach dem Senden",
+          "gateway_sensor": "Gateway-Status (warnt bei Trennung)"
         },
         "data_description": {
           "rueckfrage_timeout": "Ohne Antwort wird nicht gesendet",
