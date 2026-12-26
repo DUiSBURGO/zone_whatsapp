@@ -40,7 +40,9 @@ class ZoneWhatsAppPanel extends HTMLElement {
       <p><small>${x ? `${x.ergebnis === "gesendet" ? "✅" : "⚠️"} ${new Date(x.zeit).toLocaleString("de-DE")}` : "Noch nichts gesendet"}</small></p><p>${this.status(z.id, aus, gesperrt)}</p><button data-test="${e(z.id)}">Test senden</button> ${gesperrt[z.id] ? `<button data-frei="${e(z.id)}">Wieder freigeben</button>` : ""}</div>`; }).join("")}${this.protokoll()}`;
   }
   protokoll() {
-    return `<div class="card"><div class="row"><b>📋 Protokoll</b><button data-neu>Aktualisieren</button></div>${(this.s.protokoll || []).map(p => `<p><small>${new Date(p.zeit).toLocaleString("de-DE")}</small><br>${e(p.text)}</p>`).join("") || "<p><small>Noch keine Einträge</small></p>"}</div>`;
+    const zeile = p => `<p><small>${new Date(p.zeit).toLocaleString("de-DE")}</small><br>${e(p.text)}</p>`;
+    const alle = this.s.protokoll || [], rest = alle.slice(5);
+    return `<div class="card"><div class="row"><b>📋 Protokoll</b><button data-neu>Aktualisieren</button></div>${alle.slice(0, 5).map(zeile).join("") || "<p><small>Noch keine Einträge</small></p>"}${rest.length ? `<details><summary>Weitere Einträge anzeigen (${rest.length})</summary>${rest.map(zeile).join("")}</details>` : ""}</div>`;
   }
   fehler() {
     const {data, letzte} = this.s;
