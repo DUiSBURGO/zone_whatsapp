@@ -97,7 +97,12 @@
           "fahrzeit_sensor": "🚗 Fahrzeit-Sensor",
           "seitenleiste": "In der Seitenleiste anzeigen",
           "bestaetigung": "Mitteilung nach dem Senden",
-          "gateway_sensor": "Gateway-Status (warnt bei Trennung)"
+          "gateway_sensor": "Gateway-Status (warnt bei Trennung)",
+          "heim_ssid_sensor": "SSID-Sensor deines Handys",
+          "heim_ssid": "Name deines WLANs",
+          "heim_minuten": "Mindestzeit zuhause",
+          "heim_wlan": "Zusatzschutz: muss im Heim-WLAN sein",
+          "heim_zeit": "Zusatzschutz: Mindestzeit zuhause"
         },
         "data_description": {
           "rueckfrage_timeout": "Ohne Antwort wird nicht gesendet",
@@ -106,7 +111,8 @@
       }
     },
     "error": {
-      "dienst_fehlt": "Bitte wähle dein Handy aus."
+      "dienst_fehlt": "Bitte wähle dein Handy aus.",
+      "wlan_fehlt": "Für WLAN bitte SSID-Sensor und WLAN-Name angeben."
     }
   }
 }
