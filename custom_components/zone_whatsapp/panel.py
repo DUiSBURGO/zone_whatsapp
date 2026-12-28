@@ -8,7 +8,7 @@ from .const import DOMAIN
 URL = "zone-whatsapp"
 STATIC = "/zone_whatsapp_static"
 KEYS = ("person", "eigene_nummer", "empfaenger_nummer", "zuhause_zone", "rueckfrage",
-        "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste", "bestaetigung", "empfaenger_person", "gateway_sensor", "zonen")
+        "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste", "bestaetigung", "empfaenger_person", "gateway_sensor", "heim_wlan", "heim_zeit", "heim_ssid_sensor", "heim_ssid", "heim_minuten", "zonen")
 
 
 async def async_setup_panel(hass, entry):
@@ -24,7 +24,7 @@ async def async_setup_panel(hass, entry):
     if zeigen and not da:
         await panel_custom.async_register_panel(
             hass, frontend_url_path=URL, webcomponent_name="zone-whatsapp-panel",
-            module_url=f"{STATIC}/panel.js?v=3.7.1", sidebar_title="Zone WhatsApp",
+            module_url=f"{STATIC}/panel.js?v=3.10.0", sidebar_title="Zone WhatsApp",
             sidebar_icon="mdi:map-marker-radius", require_admin=True)
     elif not zeigen and da:
         frontend.async_remove_panel(hass, URL)
@@ -69,6 +69,9 @@ async def ws_save(hass, connection, msg):
         assert daten["person"] and daten["eigene_nummer"] and daten["empfaenger_nummer"]
     except (vol.Invalid, KeyError, AssertionError):
         connection.send_error(msg["id"], "ungueltig", "Bitte alle Pflichtfelder ausfüllen")
+        return
+    if daten.get("heim_wlan") and not (daten.get("heim_ssid_sensor") and daten.get("heim_ssid")):
+        connection.send_error(msg["id"], "ungueltig", "Für WLAN bitte SSID-Sensor und WLAN-Name angeben")
         return
     hass.config_entries.async_update_entry(entry, data=daten, options={})
     connection.send_result(msg["id"])

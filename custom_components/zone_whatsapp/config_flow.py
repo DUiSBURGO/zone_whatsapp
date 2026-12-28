@@ -6,7 +6,7 @@ from homeassistant import config_entries
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, lese_zonen, zonen_name
+from .const import DOMAIN, lese_zonen, schutz, zonen_name
 
 LAENDER = [
     ("+49", "🇩🇪 Deutschland"),
@@ -109,6 +109,11 @@ def meldung_schema(dienste):
         vol.Required("bestaetigung", default="aus"): auswahl(
             [("aus", "Keine"), ("ha", "In Home Assistant"), ("push", "Push aufs Handy"), ("beides", "Beides")]),
         vol.Required("seitenleiste", default=True): selector.BooleanSelector(),
+        vol.Required("heim_wlan", default=False): selector.BooleanSelector(),
+        vol.Required("heim_zeit", default=False): selector.BooleanSelector(),
+        vol.Optional("heim_ssid_sensor"): entity("sensor"),
+        vol.Optional("heim_ssid"): text(),
+        vol.Required("heim_minuten", default=20): zahl(1, 120),
         vol.Optional("gateway_sensor"): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"])),
         vol.Optional("fahrzeit_sensor"): selector.EntitySelector(
@@ -216,10 +221,12 @@ class ZoneWhatsAppOptionsFlow(Schritte, config_entries.OptionsFlow):
     def _laden(self):
         self._daten = {**self.config_entry.data, **self.config_entry.options}
         self._zonen = lese_zonen(self._daten)
+        for art in ("wlan", "zeit"):
+            self._daten[f"heim_{art}"] = schutz(self._daten, art)
 
     def _sichern(self):
         keys = ("person", "eigene_nummer", "empfaenger_nummer", "zuhause_zone",
-                "rueckfrage", "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste", "bestaetigung", "empfaenger_person", "gateway_sensor")
+                "rueckfrage", "rueckfrage_dienst", "rueckfrage_timeout", "fahrzeit_sensor", "seitenleiste", "bestaetigung", "empfaenger_person", "gateway_sensor", "heim_wlan", "heim_zeit", "heim_ssid_sensor", "heim_ssid", "heim_minuten")
         daten = {k: self._daten[k] for k in keys if k in self._daten}
         daten["zonen"] = self._zonen
         self.hass.config_entries.async_update_entry(
@@ -260,10 +267,13 @@ class ZoneWhatsAppOptionsFlow(Schritte, config_entries.OptionsFlow):
     async def async_step_benachrichtigung(self, user_input=None):
         errors = {}
         if user_input is not None:
-            if user_input["rueckfrage"] and not user_input.get("rueckfrage_dienst"):
+            if user_input["heim_wlan"] and not (
+                    user_input.get("heim_ssid_sensor") and user_input.get("heim_ssid")):
+                errors["base"] = "wlan_fehlt"
+            elif user_input["rueckfrage"] and not user_input.get("rueckfrage_dienst"):
                 errors["rueckfrage_dienst"] = "dienst_fehlt"
             else:
-                for key in ("rueckfrage_dienst", "fahrzeit_sensor", "gateway_sensor"):
+                for key in ("rueckfrage_dienst", "fahrzeit_sensor", "gateway_sensor", "heim_ssid_sensor", "heim_ssid"):
                     self._daten.pop(key, None)
                 self._daten.update(user_input)
                 self._sichern()

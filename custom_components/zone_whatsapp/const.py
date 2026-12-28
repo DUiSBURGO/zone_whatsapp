@@ -1,6 +1,11 @@
 DOMAIN = "zone_whatsapp"
 
 
+def schutz(data, art):
+    """Ist der Zusatzschutz "wlan" oder "zeit" an? (3.9.0 speicherte nur heim_modus)"""
+    return data.get(f"heim_{art}", data.get("heim_modus") == art)
+
+
 def lese_zonen(data):
     """Liefert die Zonenliste, auch aus dem alten Format (zone_1 bis zone_4)."""
     if "zonen" in data:

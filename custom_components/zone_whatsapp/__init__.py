@@ -3,6 +3,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .panel import async_setup_panel
+from .const import schutz
 from .runtime import Runtime
 
 PLATFORMS = ["switch", "sensor", "button"]
@@ -29,6 +30,16 @@ async def async_setup_entry(hass, entry):
     await async_setup_panel(hass, entry)
     entry.async_on_unload(async_track_state_change_event(
         hass, [runtime.data["person"]], runtime.person_geaendert))
+    # GPS kann nach der Person eintreffen, deshalb die Tracker mit beobachten
+    beobachten = list(person.attributes.get("device_trackers", [])) if person else []
+    if ssid := runtime.data.get("heim_ssid_sensor"):
+        beobachten.append(ssid)
+    if beobachten:
+        entry.async_on_unload(async_track_state_change_event(
+            hass, beobachten, runtime.heimkehr_pruefen))
+    entry.async_on_unload(lambda: runtime.heim_timer and runtime.heim_timer())
+    if schutz(runtime.data, "zeit"):
+        runtime.heimkehr_pruefen()
     if sensor := runtime.data.get("gateway_sensor"):
         entry.async_on_unload(async_track_state_change_event(
             hass, [sensor], runtime.gateway_pruefen))

@@ -10,7 +10,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.location import distance
 
-from .const import DOMAIN, lese_zonen, zonen_name
+from .const import DOMAIN, lese_zonen, schutz, zonen_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,6 +29,7 @@ class Runtime:
         self.tasks = {}
         self.protokoll = []
         self.warnung = None
+        self.heim_timer = None
 
     async def laden(self):
         gespeichert = await self.store.async_load() or {}
@@ -270,6 +271,50 @@ class Runtime:
         if dienst:
             await self.hass.services.async_call("notify", dienst, inhalt)
 
+    def nicht_daheim(self):
+        """None, wenn die Heimkehr bestätigt ist, sonst der Grund dagegen."""
+        person = self.hass.states.get(self.data["person"])
+        heim = self.state_name(self.data.get("zuhause_zone") or "zone.home")
+        if not person or person.state != heim:
+            return "Person ist nicht zuhause"
+        for tracker in person.attributes.get("device_trackers", []):
+            state = self.hass.states.get(tracker)
+            if state is None or state.state in ("unknown", "unavailable"):
+                return f"{tracker} ist noch nicht verfügbar"
+            # WLAN-/Router-Tracker allein reichen nicht, jedes GPS-Gerät muss daheim sein
+            if state.attributes.get("source_type") == "gps" and state.state != heim:
+                return f"{tracker} meldet {state.state}"
+        if schutz(self.data, "wlan"):
+            sensor = self.hass.states.get(self.data.get("heim_ssid_sensor") or "")
+            namen = [n.strip() for n in (self.data.get("heim_ssid") or "").split(",")]
+            if not sensor or sensor.state not in namen:
+                return "nicht im Heim-WLAN"
+        if schutz(self.data, "zeit") and self.restzeit(person) > 0:
+            return f"noch keine {int(self.data.get('heim_minuten') or 20)} min zuhause"
+        return None
+
+    def restzeit(self, person):
+        dauer = float(self.data.get("heim_minuten") or 20) * 60
+        return dauer - (dt_util.utcnow() - person.last_changed).total_seconds()
+
+    @callback
+    def heimkehr_pruefen(self, event=None):
+        if not self.gesendet:
+            return
+        grund = self.nicht_daheim()
+        if grund:
+            person = self.hass.states.get(self.data["person"])
+            heim = self.state_name(self.data.get("zuhause_zone") or "zone.home")
+            if schutz(self.data, "zeit") and person and person.state == heim:
+                if self.heim_timer:
+                    self.heim_timer()
+                self.heim_timer = async_call_later(
+                    self.hass, max(self.restzeit(person), 0) + 1, self.heimkehr_pruefen)
+        else:
+            self.gesendet.clear()
+            self.log("Zuhause bestätigt: alle Sperren aufgehoben")
+            self.hass.async_create_task(self.speichern())
+
     async def ausloesen(self, z):
         await asyncio.sleep(float(z.get("verzoegerung") or 0) * 60)
         if not self.ziele(z):
@@ -307,11 +352,13 @@ class Runtime:
         if old.state in unklar or new.state in unklar:
             self.log("Ignoriert, weil der Standort unbekannt war")
             return
-        if new.state == self.state_name(self.data.get("zuhause_zone") or "zone.home"):
-            if self.gesendet:
-                self.gesendet.clear()
-                self.log("Zuhause: alle Sperren aufgehoben")
-                self.hass.async_create_task(self.speichern())
+        heim = self.state_name(self.data.get("zuhause_zone") or "zone.home")
+        unbestaetigt = None
+        if new.state == heim:
+            unbestaetigt = self.nicht_daheim()
+            if unbestaetigt:
+                self.log(f"Zuhause noch nicht bestätigt: {unbestaetigt}")
+            self.heimkehr_pruefen()
         for z in self.zonen:
             name = self.state_name(z["zone"])
             if name is None:
@@ -325,6 +372,8 @@ class Runtime:
                 task.cancel()
                 self.log("Wartende Nachricht abgebrochen (umgekehrt)", z)
             if not (raus if verlassen else betreten):
+                continue
+            if verlassen and unbestaetigt and new.state == heim:
                 continue
             if grund := self.hindernis(z):
                 self.log(f"Nicht gesendet: {grund}", z)
