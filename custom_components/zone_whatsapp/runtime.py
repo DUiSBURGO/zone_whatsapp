@@ -222,10 +222,17 @@ class Runtime:
         finally:
             abmelden()
 
+    def aktuell(self):
+        """Protokoll ohne Einträge, die älter als 7 Tage sind."""
+        grenze = dt_util.utcnow() - timedelta(days=7)
+        self.protokoll = [p for p in self.protokoll
+                          if dt_util.parse_datetime(p["zeit"]) >= grenze]
+        return self.protokoll
+
     def log(self, text, z=None):
         if z:
             text = f"{zonen_name(self.hass, z)}: {text}"
-        self.protokoll = [{"zeit": dt_util.utcnow().isoformat(), "text": text}, *self.protokoll][:80]
+        self.protokoll = [{"zeit": dt_util.utcnow().isoformat(), "text": text}, *self.aktuell()][:1000]
         self.store.async_delay_save(self.inhalt, 2)
 
     async def weit_genug(self, z):
@@ -277,13 +284,18 @@ class Runtime:
         heim = self.state_name(self.data.get("zuhause_zone") or "zone.home")
         if not person or person.state != heim:
             return "Person ist nicht zuhause"
-        for tracker in person.attributes.get("device_trackers", []):
+        trackers = person.attributes.get("device_trackers", [])
+        bestaetigt = False
+        for tracker in trackers:
             state = self.hass.states.get(tracker)
             if state is None or state.state in ("unknown", "unavailable"):
-                return f"{tracker} ist noch nicht verfügbar"
-            # WLAN-/Router-Tracker allein reichen nicht, jedes GPS-Gerät muss daheim sein
-            if state.attributes.get("source_type") == "gps" and state.state != heim:
-                return f"{tracker} meldet {state.state}"
+                continue  # z. B. Uhr ohne Verbindung: nicht darauf warten
+            if state.attributes.get("source_type") == "gps":
+                if state.state != heim:
+                    return f"{tracker} meldet {state.state}"
+                bestaetigt = True
+        if trackers and not bestaetigt:
+            return "noch kein GPS-Gerät meldet zuhause"
         if schutz(self.data, "wlan"):
             sensor = self.hass.states.get(self.data.get("heim_ssid_sensor") or "")
             namen = [n.strip() for n in (self.data.get("heim_ssid") or "").split(",")]

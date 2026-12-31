@@ -46,7 +46,7 @@ async def ws_get(hass, connection, msg):
         return
     r = entry.runtime_data
     connection.send_result(msg["id"], {
-        "data": {**r.data, "zonen": r.zonen}, "letzte": r.letzte, "aus": list(r.aus), "gesperrt": r.gesendet, "protokoll": r.protokoll,
+        "data": {**r.data, "zonen": r.zonen}, "letzte": r.letzte, "aus": list(r.aus), "gesperrt": r.gesendet, "protokoll": r.aktuell(),
         "dienste": sorted(d for d in hass.services.async_services_for_domain("notify")
                           if d.startswith("mobile_app_"))})
 
